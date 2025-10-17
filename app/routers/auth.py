@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from typing import Any, Annotated
 
 from ..utils.db import DB
-from ..schemas.auth import LoginCredentials, TokenReturn
+from ..schemas.auth import LoginCredentials, AuthTokenReturn
 from ..controllers.auth import validate_credentials
 
 auth = APIRouter(tags=["auth"])
@@ -15,7 +15,7 @@ async def login(
     db: DB,
 ):
     if user := await validate_credentials(form_data, db):
-        return TokenReturn(user.name)
+        return AuthTokenReturn(user.email)
     else:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

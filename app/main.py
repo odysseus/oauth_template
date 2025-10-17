@@ -1,15 +1,15 @@
 from fastapi import FastAPI
+from fastapi.security import OAuth2PasswordBearer
 from contextlib import asynccontextmanager
 
 from app.utils.db import init_db
 from .schemas.status import Message, SuccessMsg, FailMsg
+from .controllers.auth import CurrentUser
 
 
 # -----------------------------
 # FastAPI app + dependencies
 # -----------------------------
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -21,6 +21,11 @@ app = FastAPI(
     title="FastAPI OAuth Template",
     lifespan=lifespan,
 )
+
+# -----------------------------
+# Security
+# -----------------------------
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
 # -----------------------------
@@ -36,8 +41,11 @@ app.include_router(users_router)
 # -----------------------------
 # Routes
 # -----------------------------
-
-
 @app.get("/")
 async def home():
     return SuccessMsg("Welcome!")
+
+
+@app.get("/secret")
+async def get_secret(current_user: CurrentUser):
+    return SuccessMsg("You found the secret message!")

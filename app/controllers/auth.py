@@ -1,8 +1,9 @@
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi import HTTPException, status, Depends
 from sqlalchemy import select
+from typing import Annotated
 
 from ..schemas.user import UserView
-from ..schemas.auth import LoginCredentials
 from ..utils.db import DB
 from ..models.backend import User
 from ..utils.encryption import verify_password
@@ -19,3 +20,26 @@ async def validate_credentials(
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
     return None
+
+
+async def decode_token(token, db: DB) -> UserView | None:
+    if user := db.scalar(select(User).where(User.email == token)):
+        return UserView.model_validate(user)
+    else:
+        return None
+
+
+async def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: DB,
+):
+    if user := await decode_token(token, db):
+        return user
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+CurrentUser = Annotated[UserView, Depends(get_current_user)]

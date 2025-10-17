@@ -13,6 +13,6 @@ class LoginCredentials:
     
 
 @dataclass
-class TokenReturn:
+class AuthTokenReturn:
     access_token: str
     token_type: str = "bearer"
