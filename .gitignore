@@ -11,3 +11,7 @@ wheels/
 
 # Database files
 *.db
+
+# Test coverage
+.coverage 
+coverage.xml
