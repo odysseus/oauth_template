@@ -4,8 +4,8 @@ from contextlib import asynccontextmanager
 
 from app.utils.db import init_db
 from .schemas.status import Message, SuccessMsg, FailMsg
-from .controllers.auth import CurrentUser
-
+from .utils.db import DB
+from .controllers.auth import CurrentUser, oauth2_scheme
 
 # -----------------------------
 # FastAPI app + dependencies
@@ -21,11 +21,6 @@ app = FastAPI(
     title="FastAPI OAuth Template",
     lifespan=lifespan,
 )
-
-# -----------------------------
-# Security
-# -----------------------------
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
 # -----------------------------

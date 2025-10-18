@@ -3,8 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from typing import Any, Annotated
 
 from ..utils.db import DB
-from ..schemas.auth import LoginCredentials, AuthTokenReturn
-from ..controllers.auth import validate_credentials
+from ..controllers.auth import validate_credentials, AuthTokenReturn
 
 auth = APIRouter(tags=["auth"])
 

@@ -1,18 +1,18 @@
 from typing import List
-
-from fastapi import APIRouter, HTTPException, status, Depends, Response
+from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
 from ..utils.db import DB
 from ..models.backend import User
 from ..schemas.user import UserCreate, UserView
 from ..utils.encryption import hash_password
+from ..schemas.status import SuccessMsg
 
 users = APIRouter(prefix="/users", tags=["users"])
 
 
 @users.post("/new", status_code=status.HTTP_201_CREATED)
-async def create_user(newuser: UserCreate, db: DB) -> UserView:
+async def create_user(newuser: UserCreate, db: DB) -> SuccessMsg:
     # check for duplicate email
     exists = db.scalar(select(User).where(User.email == newuser.email))
     if exists:
@@ -26,7 +26,7 @@ async def create_user(newuser: UserCreate, db: DB) -> UserView:
     db.add(user)
     db.commit()
     db.refresh(user)
-    return UserView.model_validate(user)
+    return SuccessMsg("User created!", UserView.model_validate(user))
 
 
 @users.get("/")

@@ -25,7 +25,6 @@ def get_db() -> Iterator[Session]:
         db.close()
 
 
-
 # -----------------------------
 # Dependency declarations
 # -----------------------------
