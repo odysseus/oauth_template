@@ -1,22 +1,25 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from typing import Any, Annotated
+from typing import Annotated
 
 from ..utils.db import DB
-from ..controllers.auth import validate_credentials, AuthTokenReturn
+from ..controllers.auth import (
+    validate_credentials,
+    CredentialsException,
+    create_access_token,
+)
+from ..schemas.auth import Token, TokenData
 
 auth = APIRouter(tags=["auth"])
 
 
+LoginCredentials = Annotated[OAuth2PasswordRequestForm, Depends()]
+
+
 @auth.post("/login")
-async def login(
-    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db: DB,
-):
+async def login(form_data: LoginCredentials, db: DB):
     if user := await validate_credentials(form_data, db):
-        return AuthTokenReturn(user.email)
+        token = create_access_token(data={"sub": user.email})
+        return Token(access_token=token)
     else:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "Incorrect username or password",
-        )
+        raise CredentialsException

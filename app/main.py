@@ -1,11 +1,9 @@
 from fastapi import FastAPI
-from fastapi.security import OAuth2PasswordBearer
 from contextlib import asynccontextmanager
 
 from app.utils.db import init_db
-from .schemas.status import Message, SuccessMsg, FailMsg
-from .utils.db import DB
-from .controllers.auth import CurrentUser, oauth2_scheme
+from .schemas.status import SuccessMsg
+from .controllers.auth import CurrentUser
 
 # -----------------------------
 # FastAPI app + dependencies
