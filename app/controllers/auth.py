@@ -1,7 +1,8 @@
-from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from fastapi import HTTPException, status, Depends
 from sqlalchemy import select
 from typing import Annotated
+from dataclasses import dataclass
 
 from ..schemas.user import UserView
 from ..utils.db import DB
@@ -10,6 +11,11 @@ from ..utils.encryption import verify_password
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+
+@dataclass
+class AuthTokenReturn:
+    access_token: str 
+    token_type: str = "bearer"
 
 
 async def validate_credentials(
@@ -41,5 +47,6 @@ async def get_current_user(
             detail="Invalid authentication credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
 
 CurrentUser = Annotated[UserView, Depends(get_current_user)]
