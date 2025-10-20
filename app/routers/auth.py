@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from typing import Annotated
 
@@ -6,9 +6,9 @@ from ..utils.db import DB
 from ..controllers.auth import (
     validate_credentials,
     CredentialsException,
-    create_access_token,
 )
-from ..schemas.auth import Token, TokenData
+from ..schemas.auth import Token
+from ..utils.encryption import create_access_token
 
 auth = APIRouter(tags=["auth"])
 

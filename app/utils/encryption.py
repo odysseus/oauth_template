@@ -1,28 +1,35 @@
-"""Password hashing utilities using passlib."""
+import jwt
 
 from pwdlib import PasswordHash
-from pydantic import BaseModel, EmailStr
-
+from datetime import datetime, timedelta
+from ..settings import Env
 
 
 password_hash = PasswordHash.recommended()
 
 
 def hash_password(password: str) -> str:
-    """Hash a plaintext password.
-
-    Args:
-        password: The plaintext password to hash.
-
-    Returns:
-        A string containing the hashed password (including salt and scheme).
-    """
     return password_hash.hash(password)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a plaintext password against a stored hash.
-
-    Returns True if the password matches, False otherwise.
-    """
     return password_hash.verify(plain_password, hashed_password)
+
+
+def create_access_token(
+    data: dict,
+    env: Env,
+    expires_delta: timedelta | None = None,
+) -> str:
+    to_encode = data.copy()
+    if expires_delta:
+        expire = datetime.now() + expires_delta
+    else:
+        expire = datetime.now() + timedelta(minutes=env.jwt_expire_min)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(
+        to_encode,
+        env.jwt_secret_key,
+        algorithm=env.jwt_algorithm,
+    )
+    return encoded_jwt
