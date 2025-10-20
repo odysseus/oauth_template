@@ -52,7 +52,7 @@ def user_gen() -> Generator[dict, Any]:
     for n in range(1000):
         yield {
             "email": f"foo{n}@example.com",
-            "username": "fooman{n}",
+            "username": f"fooman{n}",
             "password": "FooP@ssword!123",
         }
 
@@ -61,6 +61,10 @@ def user_gen() -> Generator[dict, Any]:
 def default_user() -> dict:
     return next(user_gen())
 
+    
+def password_form(user: dict) -> dict:
+    return {"grant_type": "password", "scope": "read write"} | user
+
 
 @pytest.fixture()
 def user_client(
@@ -68,6 +72,6 @@ def user_client(
     default_user: dict
 ) -> TestClient:
     client.post("/users/new", json=default_user)
-    client.post("/login", json=default_user)
+    client.post("/login", data=password_form(default_user))
 
     return client

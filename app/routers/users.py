@@ -7,6 +7,7 @@ from ..models.backend import User
 from ..schemas.user import UserCreate, UserView
 from ..utils.encryption import hash_password
 from ..schemas.status import SuccessMsg
+from ..controllers.auth import CurrentUser
 
 users = APIRouter(prefix="/users", tags=["users"])
 
@@ -42,3 +43,21 @@ async def get_user(user_id: int, db: DB) -> UserView:
         raise HTTPException(status_code=404, detail="User not found")
     return UserView.model_validate(user)
 
+
+@users.delete("/{user_id}")
+async def delete_user(user_id: int, db: DB, user: CurrentUser) -> SuccessMsg:
+    if not user.id == user_id:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "You may only delete yourself",
+        )
+    # user is a Pydantic UserView. Load the mapped SQLAlchemy User instance
+    # and delete that so SQLAlchemy has a mapped object to remove.
+    db_user = db.get(User, user_id)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    db.delete(db_user)
+    db.flush()
+    db.commit()
+    return SuccessMsg("User deleted.")

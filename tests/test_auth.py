@@ -7,46 +7,46 @@ def test_login_success(client: TestClient):
     r = client.post("/users/new", json=payload)
     assert r.status_code == 201
 
-    # attempt login
-    login = {"email": "auth@example.com", "password": "pw"}
-    lr = client.post("/login", json=login)
+    # attempt login (OAuth2 form data expects 'username' field)
+    login = {"username": "auth@example.com", "password": "pw"}
+    lr = client.post("/login", data=login)
     assert lr.status_code == 200
     data = lr.json()
-    assert data["status"] == "success"
+    # should return an OAuth token
+    assert "access_token" in data
+    assert data.get("token_type") == "Bearer"
 
-    # cookie should be set
-    assert "session_id" in lr.cookies
+    # token should allow access to protected route
+    token = data["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    sec = client.get("/secret", headers=headers)
+    assert sec.status_code == 200
 
 
 def test_login_failure(client: TestClient):
-    login = {"email": "noone@example.com", "password": "wrong"}
-    lr = client.post("/login", json=login)
-    assert lr.status_code == 200
-    data = lr.json()
-    assert data["status"] == "failure"
-    assert "session_id" not in lr.cookies
+    login = {"username": "noone@example.com", "password": "wrong"}
+    lr = client.post("/login", data=login)
+    # invalid credentials should return 401
+    assert lr.status_code == 401
 
 
 def test_logout(client: TestClient):
     payload = {"email": "logout@example.com", "username": "logout", "password": "pw"}
     r = client.post("/users/new", json=payload)
     assert r.status_code == 201
-
-    # login
+    # login and verify token access to protected route
     lr = client.post(
-        "/login", json={"email": payload["email"], "password": payload["password"]}
+        "/login",
+        data={"username": payload["email"], "password": payload["password"]},
     )
     assert lr.status_code == 200
-    assert lr.json()["status"] == "success"
-    assert "session_id" in lr.cookies
-    session_id = lr.cookies.get("session_id")
+    token = lr.json().get("access_token")
+    assert token
 
-    # logout (pass cookie)
-    headers = {"cookie": f"session_id={session_id}"}
-    out = client.post("/logout", headers=headers)
-    assert out.status_code == 200
-    assert out.json()["status"] == "success"
+    headers = {"Authorization": f"Bearer {token}"}
+    sec = client.get("/secret", headers=headers)
+    assert sec.status_code == 200
 
-    # session should no longer be visible
-    sess = client.get("/session", headers=headers)
-    assert sess.status_code == 404
+    # no token should be unauthorized
+    sec2 = client.get("/secret")
+    assert sec2.status_code == 401
