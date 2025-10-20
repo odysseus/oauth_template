@@ -36,6 +36,11 @@ async def list_users(db: DB) -> List[UserView]:
     return [UserView.model_validate(u) for u in users]
 
 
+@users.get("/me")
+async def me_page(user: CurrentUser) -> UserView:
+    return user
+
+
 @users.get("/{user_id}")
 async def get_user(user_id: int, db: DB) -> UserView:
     user = db.get(User, user_id)
@@ -61,3 +66,5 @@ async def delete_user(user_id: int, db: DB, user: CurrentUser) -> SuccessMsg:
     db.flush()
     db.commit()
     return SuccessMsg("User deleted.")
+
+    

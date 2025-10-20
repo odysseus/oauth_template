@@ -12,6 +12,7 @@ from ..utils.db import DB
 from ..models.backend import User
 from ..utils.encryption import verify_password
 from ..settings import Env
+from ..controllers.users import from_email
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
@@ -29,13 +30,13 @@ async def validate_credentials(
     form_data: OAuth2PasswordRequestForm,
     db: DB,
 ) -> UserView | None:
-    user = db.scalar(select(User).where(User.email == form_data.username))
+    user = db.scalar(from_email(form_data.username))
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
     return None
 
 
-async def decode_token(token, db: DB, env: Env) -> UserView | None:
+def decode_token(token, db: DB, env: Env) -> TokenData:
     try:
         payload = jwt.decode(
             token,
@@ -45,19 +46,21 @@ async def decode_token(token, db: DB, env: Env) -> UserView | None:
         username = payload.get("sub")
         if username is None:
             raise CredentialsException
-        token_data = TokenData(username=username)
+        return TokenData(username=username)
     except InvalidTokenError:
         raise CredentialsException
 
-    if user := db.scalar(select(User).where(User.email == token_data.username)):
+
+def token_data(token: RequestToken, db: DB, env: Env) -> TokenData:
+    return decode_token(token, db, env)
+
+
+Token = Annotated[TokenData, Depends(token_data)]
+
+
+async def get_current_user(token: Token, db: DB) -> UserView:
+    if user := db.scalar(from_email(token.username)):
         return UserView.model_validate(user)
-    else:
-        raise CredentialsException
-
-
-async def get_current_user(token: RequestToken, db: DB, env: Env):
-    if user := await decode_token(token, db, env):
-        return user
     else:
         raise CredentialsException
 
