@@ -22,13 +22,13 @@ def test_duplicate_email(client: TestClient, default_user: dict):
     assert r2.status_code == 409
 
 
-def test_login(client: TestClient, default_user: dict):
+def test_login(client: TestClient, default_user: dict, token_headers):
     r = client.post("/users/new", json=default_user)
     assert r.status_code == 201 
     
-    # OAuth2 login expects form data with 'username' and 'password'
-    r = client.post("/login", data={"username": default_user["email"], "password": default_user["password"]})
-    assert r.status_code == 200
+    # OAuth2 login uses form fields; ensure we can create headers
+    headers = token_headers(default_user)
+    assert headers
 
 def test_list_and_get_user(client: TestClient):
     # Create two users
@@ -59,19 +59,15 @@ def test_get_user_not_found(user_client: TestClient):
     assert r.status_code == 404
 
 
-def test_delete_user(client: TestClient, default_user: dict):
+def test_delete_user(client: TestClient, default_user: dict, token_headers):
     """Deleting yourself should work"""
     r = client.post("/users/new", json=default_user)
     assert r.status_code == 201
     uid = r.json()["payload"]["id"]
 
-    # OAuth2 login: use form data with username=email
-    r = client.post("/login", data={"username": default_user["email"], "password": default_user["password"]})
-    assert r.status_code == 200
-    token = r.json().get("access_token")
-    assert token
-
-    headers = {"Authorization": f"Bearer {token}"}
+    # OAuth2 login: get Authorization headers via fixture
+    headers = token_headers(default_user)
+    assert headers
 
     dr = client.delete(f"/users/{uid}", headers=headers)
     assert dr.status_code == 200
@@ -86,7 +82,7 @@ def test_delete_user(client: TestClient, default_user: dict):
     assert r.status_code == status.HTTP_401_UNAUTHORIZED
 
 
-def test_delete_other_user(client: TestClient):
+def test_delete_other_user(client: TestClient, token_headers):
     """Users should not be able to delete a user other than themselves"""
     ugen = user_gen()
     u1 = next(ugen)
@@ -98,12 +94,9 @@ def test_delete_other_user(client: TestClient):
     assert r.status_code == 201
     uid = r.json()["payload"]["id"]
     
-    # login as u1 using OAuth2 form fields and include token
-    r = client.post("/login", data={"username": u1["email"], "password": u1["password"]})
-    assert r.status_code == 200
-    token = r.json().get("access_token")
-    assert token
-    headers = {"Authorization": f"Bearer {token}"}
+    # login as u1 and get headers
+    headers = token_headers(u1)
+    assert headers
     
     r = client.get(f"/users/{uid}")
     assert r.status_code == 200

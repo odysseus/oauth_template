@@ -62,16 +62,43 @@ def default_user() -> dict:
     return next(user_gen())
 
     
-def password_form(user: dict) -> dict:
-    return {"grant_type": "password", "scope": "read write"} | user
-
-
 @pytest.fixture()
 def user_client(
     client: TestClient,
     default_user: dict
 ) -> TestClient:
     client.post("/users/new", json=default_user)
-    client.post("/login", data=password_form(default_user))
+    # create session by performing an OAuth2 login; keep using form fields
+    client.post("/login", data={"username": default_user["email"], "password": default_user["password"]})
 
     return client
+
+
+def login_headers_for(client: TestClient, user: dict) -> dict:
+    """Helper to login a user and return Authorization headers.
+
+    Returns a dict suitable for passing to requests, e.g.
+        headers = login_headers_for(client, user)
+        client.get('/secret', headers=headers)
+    """
+    r = client.post("/login", data={"username": user["email"], "password": user["password"]})
+    if r.status_code != 200:
+        return {}
+    token = r.json().get("access_token")
+    if not token:
+        return {}
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def token_headers(client: TestClient):
+    """Fixture that returns a callable to get headers for a given user.
+
+    Usage in tests:
+        headers = token_headers(user)
+        client.get('/secret', headers=headers)
+    """
+    def _get(user: dict) -> dict:
+        return login_headers_for(client, user)
+
+    return _get

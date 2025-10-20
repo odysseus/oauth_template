@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 
-def test_login_success(client: TestClient):
+def test_login_success(client: TestClient, token_headers):
     # create a user first
     payload = {"email": "auth@example.com", "username": "authuser", "password": "pw"}
     r = client.post("/users/new", json=payload)
@@ -17,8 +17,7 @@ def test_login_success(client: TestClient):
     assert data.get("token_type") == "Bearer"
 
     # token should allow access to protected route
-    token = data["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = token_headers({"email": "auth@example.com", "password": "pw"})
     sec = client.get("/secret", headers=headers)
     assert sec.status_code == 200
 
@@ -30,20 +29,12 @@ def test_login_failure(client: TestClient):
     assert lr.status_code == 401
 
 
-def test_logout(client: TestClient):
+def test_logout(client: TestClient, token_headers):
     payload = {"email": "logout@example.com", "username": "logout", "password": "pw"}
     r = client.post("/users/new", json=payload)
     assert r.status_code == 201
     # login and verify token access to protected route
-    lr = client.post(
-        "/login",
-        data={"username": payload["email"], "password": payload["password"]},
-    )
-    assert lr.status_code == 200
-    token = lr.json().get("access_token")
-    assert token
-
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = token_headers(payload)
     sec = client.get("/secret", headers=headers)
     assert sec.status_code == 200
 
