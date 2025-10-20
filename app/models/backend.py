@@ -7,11 +7,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 # SQLAlchemy setup (SQLite file)
 # -----------------------------
 
-class Base(DeclarativeBase):
+class BackendBase(DeclarativeBase):
     pass
 
 
-class User(Base):
+class User(BackendBase):
     __tablename__ = "users"
     __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
 

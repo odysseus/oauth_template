@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     app_env: str = Field(default=app_env)
     debug: bool = Field(default=False)
 
+    # Database(s)
+    backend_url: str = getenv("DATABASE_URL", "sqlite:///data.db")
+    cache_url: str = getenv("CACHE_DB_URL", "sqlite:///sessions.db")
+
     # JSON Web Token (JWT) Encryption and Config
     if not (_secret_key := getenv("SECRET_KEY")):
         raise ConfigError("No encryption key set, app will not continue.")

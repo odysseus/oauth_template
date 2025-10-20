@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 
-from app.utils.db import init_db
+from app.utils.db import backend, frontend
 from .schemas.status import SuccessMsg
 from .controllers.auth import CurrentUser
 
@@ -10,9 +10,12 @@ from .controllers.auth import CurrentUser
 # -----------------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
+    backend.init()
+    frontend.init()
     yield
-    print("Goodbye!")
+    backend.engine.dispose() if backend.engine else None
+    frontend.engine.dispose() if frontend.engine else None
+    print("Closing FastAPI Application.")
 
 
 app = FastAPI(

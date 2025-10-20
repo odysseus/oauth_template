@@ -2,14 +2,12 @@ import jwt
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from fastapi import HTTPException, status, Depends
-from sqlalchemy import select
 from typing import Annotated
 from jwt.exceptions import InvalidTokenError
 
 from ..schemas.user import UserView
 from ..schemas.auth import TokenData
 from ..utils.db import DB
-from ..models.backend import User
 from ..utils.encryption import verify_password
 from ..settings import Env
 from ..controllers.users import from_email

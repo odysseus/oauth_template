@@ -7,7 +7,7 @@ from typing import Generator, Any
 
 from app.main import app
 from app.utils.db import get_db
-from app.models.backend import Base
+from app.models.backend import BackendBase
 
 
 @pytest.fixture()
@@ -23,7 +23,7 @@ def client() -> Generator[TestClient, Any]:
     TestingSessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
     # Create tables in the test database (on the shared in-memory engine)
-    Base.metadata.create_all(bind=engine)
+    BackendBase.metadata.create_all(bind=engine)
 
     # Dependency override to use the testing session
     def override_get_db():

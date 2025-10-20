@@ -1,28 +1,85 @@
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, Engine
 from sqlalchemy.orm import sessionmaker, Session
-from typing import Iterator, Annotated
+from typing import Iterator, Annotated, Generator, Any, Callable
 from fastapi import Depends
+from pydantic import Field
 
-from ..models.backend import Base
-
-
-DATABASE_URL = "sqlite:///./backend.db"
-
-# check_same_thread=False is required for SQLite + single threaded dev server
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+from ..models.backend import BackendBase
+from ..models.frontend import FrontendBase
+from ..settings import get_settings, Settings
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 
 
-def init_db():
-    Base.metadata.create_all(bind=engine)
+class DatabaseNotConnectedError(Exception):
+    pass
 
 
-def get_db() -> Iterator[Session]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+@dataclass
+class DBConfigSQLite:
+    engine: Engine | None = None
+    sessionmaker: Callable | None = None
+    env: Settings | None = None
+
+    def __enter__(self):
+        pass
+
+    @asynccontextmanager
+    async def get_session(self):
+        if not self.sessionmaker:
+            raise DatabaseNotConnectedError("Run .init() first")
+        else:
+            db = self.sessionmaker()
+            try:
+                yield db
+            finally:
+                db.close()
+
+
+@dataclass
+class BackendDB(DBConfigSQLite):
+    def init(self):
+        self.env = get_settings()
+        self.engine = create_engine(
+            self.env.backend_url,
+            connect_args={"check_same_thread": False},
+        )
+        self.sessionmaker = sessionmaker(
+            bind=self.engine,
+            autoflush=False,
+            autocommit=False,
+        )
+        BackendBase.metadata.create_all(bind=self.engine)
+
+
+@dataclass
+class FrontendDB(DBConfigSQLite):
+    def init(self):
+        self.env = get_settings()
+        self.engine = create_engine(
+            self.env.cache_url,
+            connect_args={"check_same_thread": False},
+        )
+        self.sessionmaker = sessionmaker(
+            bind=self.engine,
+            autoflush=False,
+            autocommit=False,
+        )
+        FrontendBase.metadata.create_all(bind=self.engine)
+
+
+backend = BackendDB()
+frontend = FrontendDB()
+
+
+async def get_db() -> Iterator[Session]:
+    async with backend.get_session() as session:
+        return session
+
+
+async def get_cache() -> Iterator[Session]:
+    async with frontend.get_session() as session:
+        return session
 
 
 # -----------------------------
@@ -30,3 +87,4 @@ def get_db() -> Iterator[Session]:
 # -----------------------------
 
 DB = Annotated[Session, Depends(get_db)]
+Cache = Annotated[Session, Depends(get_cache)]
