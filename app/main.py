@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from app.utils.db import backend, frontend
 from .schemas.status import SuccessMsg
 from .controllers.auth import CurrentUser
+import uvicorn
 
 # -----------------------------
 # FastAPI app + dependencies
@@ -45,3 +46,7 @@ async def home():
 @app.get("/secret")
 async def get_secret(current_user: CurrentUser):
     return SuccessMsg("You found the secret message!")
+
+    
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)

@@ -9,7 +9,7 @@ A listing of the environment variables used:
 * `DATABASE_URL = "sqlite:///backend.db`: The database location for the local, SQLite installation.
 * `SECRET_KEY = {see below}`: Used to encrypt secure JSON Web Tokens (JWT). 
 * `ALGORITHM = "HS256"`: The algorithm used to encode the JWTs. 
-* `ACCESS_TOKEN_EXPIRE_MINUTES = 23040`: Specifies how long a given token will be good for. These are bearer tokens so whoever has the token can access the site. 
+* `ACCESS_TOKEN_EXPIRE_MINUTES = 15`: Specifies how long a given token will be good for. These are bearer tokens so whoever has the token can access the site. 
 
 Generate a new cryptographic key using the following:
 

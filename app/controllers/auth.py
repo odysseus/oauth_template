@@ -2,7 +2,7 @@ import jwt
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from fastapi import HTTPException, status, Depends
-from typing import Annotated
+from typing import Annotated, Set
 from jwt.exceptions import InvalidTokenError
 
 from ..schemas.user import UserView
@@ -24,6 +24,21 @@ CredentialsException = HTTPException(
 RequestToken = Annotated[str, Depends(oauth2_scheme)]
 
 
+# Simple in-memory token blacklist
+# In production, use Redis/memcached for distributed environments
+_token_blacklist: Set[str] = set()
+
+
+def blacklist_token(token: str) -> None:
+    """Add a token to the blacklist."""
+    _token_blacklist.add(token)
+
+
+def is_token_blacklisted(token: str) -> bool:
+    """Check if a token is blacklisted."""
+    return token in _token_blacklist
+
+
 async def validate_credentials(
     form_data: OAuth2PasswordRequestForm,
     db: DB,
@@ -35,17 +50,22 @@ async def validate_credentials(
 
 
 def decode_token(token, db: DB, env: Env) -> TokenData:
+    if is_token_blacklisted(token):
+        print("This token has been blacklisted!")  # debug
+        raise CredentialsException
     try:
         payload = jwt.decode(
-            token,
-            env.jwt_secret_key,
+            jwt=token,
+            key=env.jwt_secret_key,
             algorithms=[env.jwt_algorithm],
         )
         username = payload.get("sub")
         if username is None:
+            print("Username is none") #debug
             raise CredentialsException
         return TokenData(username=username)
-    except InvalidTokenError:
+    except InvalidTokenError as e:
+        print(f"Invalid token: {e}") # debug
         raise CredentialsException
 
 
@@ -60,6 +80,7 @@ async def get_current_user(token: Token, db: DB) -> UserView:
     if user := db.scalar(from_email(token.username)):
         return UserView.model_validate(user)
     else:
+        print("User did not validate") # debug
         raise CredentialsException
 
 

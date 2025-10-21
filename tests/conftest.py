@@ -81,6 +81,7 @@ def login_headers_for(client: TestClient, user: dict) -> dict:
         headers = login_headers_for(client, user)
         client.get('/secret', headers=headers)
     """
+    # Login with form data (user should already exist)
     r = client.post("/login", data={"username": user["email"], "password": user["password"]})
     if r.status_code != 200:
         return {}
