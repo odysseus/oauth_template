@@ -11,6 +11,7 @@ from os import getenv
 class ConfigError(Exception):
     pass
 
+
 # --- Bootloader: load files in ascending priority, then env vars win ---
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -45,10 +46,9 @@ class Settings(BaseSettings):
         raise ConfigError("No encryption key set, app will not continue.")
     else:
         jwt_secret_key: str = _secret_key
-    
-    jwt_algorithm: str = getenv("ALGORITHM", "HS256")
-    jwt_expire_min: float = float(getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 23040))
 
+    jwt_algorithm: str = getenv("ALGORITHM", "HS256")
+    jwt_expire_min: float = float(getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 15.0))
 
     model_config = SettingsConfigDict(
         # Optional: prefix for env var names if you want (e.g., APP_DEBUG)
@@ -64,5 +64,6 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     # Instantiation reads from real env vars first, then any values from .env files already loaded
     return Settings()  # type: ignore[arg-type]
+
 
 Env = Annotated[Settings, Depends(get_settings)]
