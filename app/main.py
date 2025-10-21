@@ -1,10 +1,20 @@
+import logging
+import sys
+
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 
 from app.utils.db import backend, frontend
 from .schemas.status import SuccessMsg
 from .controllers.auth import CurrentUser
+from .settings import Settings
 import uvicorn
+
+
+logger = logging.getLogger(__name__)
+logger.setLevel(Settings().log_level)
+stream_handler = logging.StreamHandler(stream=sys.stdout)
+logger.addHandler(stream_handler)
 
 # -----------------------------
 # FastAPI app + dependencies
@@ -14,9 +24,9 @@ async def lifespan(app: FastAPI):
     backend.init()
     frontend.init()
     yield
-    backend.engine.dispose() if backend.engine else None
-    frontend.engine.dispose() if frontend.engine else None
-    print("Closing FastAPI Application.")
+    backend.close()
+    frontend.close()
+    logger.debug("Closing FastAPI application.")
 
 
 app = FastAPI(

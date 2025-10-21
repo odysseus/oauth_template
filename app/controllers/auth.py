@@ -1,4 +1,6 @@
 import jwt
+import logging
+import sys
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from fastapi import HTTPException, status, Depends
@@ -9,9 +11,14 @@ from ..schemas.user import UserView
 from ..schemas.auth import TokenData
 from ..utils.db import DB
 from ..utils.encryption import verify_password
-from ..settings import Env
+from ..settings import Env, Settings
 from ..controllers.users import from_email
 
+
+logger = logging.getLogger(__name__)
+logger.setLevel(Settings().log_level)
+stream_handler = logging.StreamHandler(stream=sys.stdout)
+logger.addHandler(stream_handler)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
@@ -31,11 +38,13 @@ _token_blacklist: Set[str] = set()
 
 def blacklist_token(token: str) -> None:
     """Add a token to the blacklist."""
+    logger.debug(f"Adding f{token[:20]}... to the blacklist")
     _token_blacklist.add(token)
 
 
 def is_token_blacklisted(token: str) -> bool:
     """Check if a token is blacklisted."""
+    logger.debug(f"Checking blacklist for token {token[:20]}...")
     return token in _token_blacklist
 
 
@@ -43,6 +52,7 @@ async def validate_credentials(
     form_data: OAuth2PasswordRequestForm,
     db: DB,
 ) -> UserView | None:
+    logger.debug(f"Validating credentials: {form_data}")
     user = db.scalar(from_email(form_data.username))
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
@@ -50,8 +60,9 @@ async def validate_credentials(
 
 
 def decode_token(token, db: DB, env: Env) -> TokenData:
+    logger.debug(f"Decoding token {token[:20]}...")
     if is_token_blacklisted(token):
-        print("This token has been blacklisted!")  # debug
+        logger.warning("This token has been blacklisted!")
         raise CredentialsException
     try:
         payload = jwt.decode(
@@ -61,11 +72,11 @@ def decode_token(token, db: DB, env: Env) -> TokenData:
         )
         username = payload.get("sub")
         if username is None:
-            print("Username is none") #debug
+            logger.warning("No username found.")
             raise CredentialsException
         return TokenData(username=username)
     except InvalidTokenError as e:
-        print(f"Invalid token: {e}") # debug
+        logger.warning(f"Invalid token: {e}")
         raise CredentialsException
 
 
@@ -77,10 +88,11 @@ Token = Annotated[TokenData, Depends(token_data)]
 
 
 async def get_current_user(token: Token, db: DB) -> UserView:
+    logger.debug(f"Getting current user for {token.username}")
     if user := db.scalar(from_email(token.username)):
         return UserView.model_validate(user)
     else:
-        print("User did not validate") # debug
+        logger.warning(f"User {token.username} did not validate")
         raise CredentialsException
 
 

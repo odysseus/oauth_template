@@ -24,7 +24,6 @@ LoginCredentials = Annotated[OAuth2PasswordRequestForm, Depends()]
 async def login(form_data: LoginCredentials, db: DB, env: Env):
     if user := await validate_credentials(form_data, db):
         token = create_access_token(data={"sub": user.email}, env=env)
-        print(f"Created token: {token[:20]}... for user {user.email}")  # Debug
         return Token(access_token=token)
     else:
         raise CredentialsException

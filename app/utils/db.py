@@ -1,8 +1,7 @@
 from sqlalchemy import create_engine, Engine
 from sqlalchemy.orm import sessionmaker, Session
-from typing import Iterator, Annotated, Generator, Any, Callable
+from typing import Iterator, Annotated, Callable
 from fastapi import Depends
-from pydantic import Field
 
 from ..models.backend import BackendBase
 from ..models.frontend import FrontendBase
@@ -24,6 +23,11 @@ class DBConfigSQLite:
     def __enter__(self):
         pass
 
+    def close(self):
+        self.engine.dispose() if self.engine else None
+        self.sessionmaker = None 
+        self.env = None
+    
     @asynccontextmanager
     async def get_session(self):
         if not self.sessionmaker:

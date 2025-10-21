@@ -12,6 +12,14 @@ class ConfigError(Exception):
     pass
 
 
+class LogLevel:
+    
+    @classmethod
+    def notset(cls):
+        return 10
+    
+    
+
 # --- Bootloader: load files in ascending priority, then env vars win ---
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +44,7 @@ class Settings(BaseSettings):
     # App
     app_env: str = Field(default=app_env)
     debug: bool = Field(default=False)
+    log_level: int = int(getenv("LOG_LEVEL", 30))
 
     # Database(s)
     backend_url: str = getenv("DATABASE_URL", "sqlite:///data.db")

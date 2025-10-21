@@ -1,5 +1,4 @@
 from fastapi.testclient import TestClient
-import time
 
 
 def test_login_success(client: TestClient, token_headers):
