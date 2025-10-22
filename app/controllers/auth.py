@@ -52,7 +52,7 @@ async def validate_credentials(
     form_data: OAuth2PasswordRequestForm,
     db: DB,
 ) -> UserView | None:
-    logger.debug(f"Validating credentials: {form_data}")
+    logger.debug(f"Validating credentials for {form_data.username}")
     user = db.scalar(from_email(form_data.username))
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
@@ -64,24 +64,26 @@ def decode_token(token, db: DB, env: Env) -> TokenData:
     if is_token_blacklisted(token):
         logger.warning("This token has been blacklisted!")
         raise CredentialsException
-    try:
-        payload = jwt.decode(
-            jwt=token,
-            key=env.jwt_secret_key,
-            algorithms=[env.jwt_algorithm],
-        )
-        username = payload.get("sub")
-        if username is None:
-            logger.warning("No username found.")
-            raise CredentialsException
-        return TokenData(username=username)
-    except InvalidTokenError as e:
-        logger.warning(f"Invalid token: {e}")
-        raise CredentialsException
+
+    payload = jwt.decode(
+        jwt=token,
+        key=env.jwt_secret_key,
+        algorithms=[env.jwt_algorithm],
+    )
+
+    username = payload.get("sub")
+    if username is None:
+        logger.warning("No username found.")
+        raise InvalidTokenError
+    return TokenData(username=username)
 
 
 def token_data(token: RequestToken, db: DB, env: Env) -> TokenData:
-    return decode_token(token, db, env)
+    try:
+        return decode_token(token, db, env)
+    except InvalidTokenError as e:
+        logger.warning(f"Invalid token: {e}")
+        raise CredentialsException
 
 
 Token = Annotated[TokenData, Depends(token_data)]

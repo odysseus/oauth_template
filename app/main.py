@@ -4,7 +4,7 @@ import sys
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
 
-from app.utils.db import backend, frontend
+from app.utils.db import app_db
 from .schemas.status import SuccessMsg
 from .controllers.auth import CurrentUser
 from .settings import Settings
@@ -21,11 +21,9 @@ logger.addHandler(stream_handler)
 # -----------------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    backend.init()
-    frontend.init()
+    app_db.init()
     yield
-    backend.close()
-    frontend.close()
+    app_db.close()
     logger.debug("Closing FastAPI application.")
 
 
@@ -58,5 +56,5 @@ async def get_secret(current_user: CurrentUser):
     return SuccessMsg("You found the secret message!")
 
     
-if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+# if __name__ == "__main__":
+#     uvicorn.run(app, host="0.0.0.0", port=8000)

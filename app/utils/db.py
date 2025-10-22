@@ -1,12 +1,11 @@
 from sqlalchemy import create_engine, Engine
 from sqlalchemy.orm import sessionmaker, Session
-from typing import Iterator, Annotated, Callable
+from typing import Annotated, Callable, AsyncGenerator, Any
 from fastapi import Depends
 
 from ..models.backend import BackendBase
-from ..models.frontend import FrontendBase
 from ..settings import get_settings, Settings
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, AbstractAsyncContextManager
 from dataclasses import dataclass
 
 
@@ -17,7 +16,7 @@ class DatabaseNotConnectedError(Exception):
 @dataclass
 class DBConfigSQLite:
     engine: Engine | None = None
-    sessionmaker: Callable | None = None
+    sessionmaker: Callable[[], Session] | None = None
     env: Settings | None = None
 
     def __enter__(self):
@@ -29,7 +28,7 @@ class DBConfigSQLite:
         self.env = None
     
     @asynccontextmanager
-    async def get_session(self):
+    async def get_session(self) -> AsyncGenerator[Session, Any]:
         if not self.sessionmaker:
             raise DatabaseNotConnectedError("Run .init() first")
         else:
@@ -41,7 +40,7 @@ class DBConfigSQLite:
 
 
 @dataclass
-class BackendDB(DBConfigSQLite):
+class AppDB(DBConfigSQLite):
     def init(self):
         self.env = get_settings()
         self.engine = create_engine(
@@ -56,34 +55,10 @@ class BackendDB(DBConfigSQLite):
         BackendBase.metadata.create_all(bind=self.engine)
 
 
-@dataclass
-class FrontendDB(DBConfigSQLite):
-    def init(self):
-        self.env = get_settings()
-        self.engine = create_engine(
-            self.env.cache_url,
-            connect_args={"check_same_thread": False},
-        )
-        self.sessionmaker = sessionmaker(
-            bind=self.engine,
-            autoflush=False,
-            autocommit=False,
-        )
-        FrontendBase.metadata.create_all(bind=self.engine)
+app_db = AppDB()
 
-
-backend = BackendDB()
-frontend = FrontendDB()
-
-
-async def get_db() -> Iterator[Session]:
-    async with backend.get_session() as session:
-        return session
-
-
-async def get_cache() -> Iterator[Session]:
-    async with frontend.get_session() as session:
-        return session
+def get_db() -> Callable[[], AbstractAsyncContextManager[Session, Any]]:
+    return app_db.get_session
 
 
 # -----------------------------
@@ -91,4 +66,3 @@ async def get_cache() -> Iterator[Session]:
 # -----------------------------
 
 DB = Annotated[Session, Depends(get_db)]
-Cache = Annotated[Session, Depends(get_cache)]
