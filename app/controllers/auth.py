@@ -52,6 +52,15 @@ async def validate_credentials(
     form_data: OAuth2PasswordRequestForm,
     db: DB,
 ) -> UserView | None:
+    """Validates credentials and returns associated user.
+
+    ### Args:
+        form_data (OAuth2PasswordRequestForm): OAuth form data containing `username` and `password`
+        db (Session): Database containing user information.
+
+    ### Returns:
+        UserView | None: If user exists return the user, otherwise None.
+    """
     logger.debug(f"Validating credentials for {form_data.username}")
     user = db.scalar(from_email(form_data.username))
     if user and verify_password(form_data.password, user.hashed_password):
@@ -59,7 +68,23 @@ async def validate_credentials(
     return None
 
 
-def decode_token(token, db: DB, env: Env) -> TokenData:
+def decode_token(token: RequestToken, env: Env) -> TokenData:
+    """Returns data from a JWT token
+
+    ### Args:
+        token (str): The encrypted JWT request token string
+        env (Settings): Environment variables and settings
+
+    ### Raises:
+        CredentialsException: When token is blacklisted (logged out)
+        InvalidTokenError: When the token does not correctly parse
+
+    ### Returns:
+        TokenData: An object containing decoded JWT token data.
+
+    ### Notes:
+        - Does not need database access to verify token. 
+    """
     logger.debug(f"Decoding token {token[:20]}...")
     if is_token_blacklisted(token):
         logger.warning("This token has been blacklisted!")
@@ -71,25 +96,30 @@ def decode_token(token, db: DB, env: Env) -> TokenData:
         algorithms=[env.jwt_algorithm],
     )
 
-    username = payload.get("sub")
-    if username is None:
-        logger.warning("No username found.")
-        raise InvalidTokenError
-    return TokenData(username=username)
+    if not (sub := payload.get("sub")):
+        logger.warning("No sub key found.")
+        raise InvalidTokenError("No token subject found")
+
+    return TokenData(username=sub)
 
 
-def token_data(token: RequestToken, db: DB, env: Env) -> TokenData:
+DecodedToken = Annotated[TokenData, Depends(decode_token)]
+
+def get_user_session(token: RequestToken, db: DB, env: Env) -> TokenData:
     try:
-        return decode_token(token, db, env)
+        return decode_token(token, env)
     except InvalidTokenError as e:
+        # Token is either expired or invalid
+        # TODO: Refresh tokens would trigger another authentication here. 
         logger.warning(f"Invalid token: {e}")
         raise CredentialsException
 
+        
+UserSessionToken = Annotated[TokenData, Depends(get_user_session)]
 
-Token = Annotated[TokenData, Depends(token_data)]
 
 
-async def get_current_user(token: Token, db: DB) -> UserView:
+async def get_current_user(token: DecodedToken, db: DB) -> UserView:
     logger.debug(f"Getting current user for {token.username}")
     if user := db.scalar(from_email(token.username)):
         return UserView.model_validate(user)

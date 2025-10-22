@@ -57,8 +57,9 @@ class AppDB(DBConfigSQLite):
 
 app_db = AppDB()
 
-def get_db() -> Callable[[], AbstractAsyncContextManager[Session, Any]]:
-    return app_db.get_session
+async def get_db():
+    async with app_db.get_session() as session:
+        yield session
 
 
 # -----------------------------

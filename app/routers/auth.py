@@ -8,9 +8,10 @@ from ..controllers.auth import (
     CredentialsException,
     blacklist_token,
     RequestToken,
-    CurrentUser
+    CurrentUser,
+    DecodedToken,
 )
-from ..schemas.auth import Token
+from ..schemas.auth import BearerToken
 from ..utils.encryption import create_access_token
 from ..settings import Env
 from ..schemas.status import SuccessMsg
@@ -25,7 +26,7 @@ LoginCredentials = Annotated[OAuth2PasswordRequestForm, Depends()]
 async def login(form_data: LoginCredentials, db: DB, env: Env):
     if user := await validate_credentials(form_data, db):
         token = create_access_token(data={"sub": user.email}, env=env)
-        return Token(access_token=token)
+        return BearerToken(access_token=token)
     else:
         raise CredentialsException
 
@@ -41,7 +42,7 @@ async def logout(token: RequestToken):
 async def home():
     return SuccessMsg("Welcome!")
 
-    
+
 @auth.get("/secret")
-async def auth_route(user: CurrentUser):
-    return SuccessMsg("You are authenticated.")
+async def auth_route(token: DecodedToken):
+    return SuccessMsg(f"You are authenticated, {token.username}.")
