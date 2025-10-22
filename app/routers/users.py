@@ -66,5 +66,3 @@ async def delete_user(user_id: int, db: DB, user: CurrentUser) -> SuccessMsg:
     db.flush()
     db.commit()
     return SuccessMsg("User deleted.")
-
-    

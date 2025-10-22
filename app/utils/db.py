@@ -5,7 +5,7 @@ from fastapi import Depends
 
 from ..models.backend import BackendBase
 from ..settings import get_settings, Settings
-from contextlib import asynccontextmanager, AbstractAsyncContextManager
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 
@@ -57,7 +57,7 @@ class AppDB(DBConfigSQLite):
 
 app_db = AppDB()
 
-async def get_db():
+async def get_db() -> AsyncGenerator[Session, Any]:
     async with app_db.get_session() as session:
         yield session
 

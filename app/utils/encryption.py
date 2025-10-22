@@ -1,9 +1,10 @@
 import jwt
+import uuid
 
 from pwdlib import PasswordHash
 from datetime import datetime, timedelta, timezone
 from ..settings import Env
-from typing import Any
+from typing import Any, Dict, Tuple
 from secrets import token_hex
 
 
@@ -32,26 +33,54 @@ def get_expiration(expires_delta: timedelta | None, env: Env) -> int:
     return int(exp_dt.timestamp())
 
 
-def add_expiration(
-    data: dict,
-    env: Env,
-    expires_delta: timedelta | None,
-) -> dict[str, Any]:
-    # Ensure `exp` is a numeric UTC timestamp to be compatible with PyJWT
-    # salt is needed to prevent identical timestamps and auth info from creating 
-    # identical tokens. This happens in testing and causes problems for logout/sessions.
-    return data | {"exp": get_expiration(expires_delta, env), "salt": token_hex(8)}
+def now() -> datetime:
+    return datetime.now(timezone.utc)
 
-    
-def create_access_token(
-    data: dict[str, Any],
-    env: Env,
-    expires_delta: timedelta | None = None,
+
+def make_access_token(
+    sub: str, env: Env, extra_claims: Dict[str, Any] | None = None
 ) -> str:
-    to_encode = add_expiration(data, env, expires_delta)
-    encoded_jwt = jwt.encode(
-        payload=to_encode,
-        key=env.jwt_secret_key,
-        algorithm=env.jwt_algorithm,
+    claims = {
+        "sub": sub,
+        "type": "access",
+        "iat": int(now().timestamp()),
+        "exp": int((now() + env.token_expire).timestamp()),
+        "salt": token_hex(2),
+    }
+    if extra_claims:
+        claims.update(extra_claims)
+    return jwt.encode(claims, env.jwt_secret_key, algorithm=env.jwt_algorithm)
+
+
+def make_refresh_token(sub: str, env: Env) -> Tuple[str, str]:
+    # include a jti for optional rotation / revocation
+    session_id = str(uuid.uuid4())
+    claims = {
+        "sub": sub,
+        "type": "refresh",
+        "jti": session_id,
+        "iat": int(now().timestamp()),
+        "exp": int((now() + env.refresh_expire).timestamp()),
+        "salt": token_hex(2),
+    }
+
+    token = jwt.encode(claims, env.refresh_secret_key, algorithm=env.jwt_algorithm)
+    return (session_id, token)
+
+
+def decode_access(token: str, env: Env) -> Dict[str, Any]:
+    claims = jwt.decode(
+        token, env.jwt_secret_key, algorithms=[env.jwt_algorithm]
     )
-    return encoded_jwt
+    if claims.get("type") != "access":
+        raise ValueError("Wrong token type")
+    return claims
+
+
+def decode_refresh(token: str, env: Env) -> Dict[str, Any]:
+    claims = jwt.decode(
+        token, env.refresh_secret_key, algorithms=[env.jwt_algorithm]
+    )
+    if claims.get("type") != "refresh":
+        raise ValueError("Wrong token type")
+    return claims

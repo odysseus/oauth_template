@@ -1,11 +1,13 @@
 import jwt
 import logging
 import sys
+import uuid
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
-from fastapi import HTTPException, status, Depends
-from typing import Annotated, Set
-from jwt.exceptions import InvalidTokenError
+from fastapi import HTTPException, status, Depends, Cookie
+from typing import Annotated, Set, Any
+from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
+from datetime import datetime, timezone
 
 from ..schemas.user import UserView
 from ..schemas.auth import TokenData
@@ -28,24 +30,58 @@ CredentialsException = HTTPException(
     headers={"WWW-Authenticate": "Bearer"},
 )
 
+TokenExpiredException = HTTPException(
+    status_code=status.HTTP_401_UNAUTHORIZED,
+    detail="Access token has expired.",
+)
+
 RequestToken = Annotated[str, Depends(oauth2_scheme)]
 
 
 # Simple in-memory token blacklist
 # In production, use Redis/memcached for distributed environments
-_token_blacklist: Set[str] = set()
+MemCache: dict[str, Any] = dict[str, Any]()
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def blacklist() -> Set[str]:
+    """Initializes MemCache token blacklist and adds type hints.
+
+    Returns:
+        Set[str]: The token blacklist
+    """
+    if "blacklist" not in MemCache:
+        MemCache["blacklist"] = set()
+    return MemCache["blacklist"]
 
 
 def blacklist_token(token: str) -> None:
     """Add a token to the blacklist."""
     logger.debug(f"Adding f{token[:20]}... to the blacklist")
-    _token_blacklist.add(token)
+    blacklist().add(token)
 
 
 def is_token_blacklisted(token: str) -> bool:
     """Check if a token is blacklisted."""
     logger.debug(f"Checking blacklist for token {token[:20]}...")
-    return token in _token_blacklist
+    return token in blacklist()
+
+
+def sessions() -> dict[str, UserView]:
+    if "sessions" not in MemCache:
+        MemCache["sessions"] = dict[str, UserView]()
+    return MemCache["sessions"]
+
+
+def put_session(key: str, value: Any) -> None:
+    sessions()[key] = value
+
+
+def del_session(key: str) -> None:
+    del sessions()[key]
 
 
 async def validate_credentials(
@@ -68,7 +104,9 @@ async def validate_credentials(
     return None
 
 
-def decode_token(token: RequestToken, env: Env) -> TokenData:
+def decode_token(
+    token: RequestToken, env: Env, refresh_token: str = Cookie(None)
+) -> TokenData:
     """Returns data from a JWT token
 
     ### Args:
@@ -83,40 +121,47 @@ def decode_token(token: RequestToken, env: Env) -> TokenData:
         TokenData: An object containing decoded JWT token data.
 
     ### Notes:
-        - Does not need database access to verify token. 
+        - Does not need database access to verify token.
     """
     logger.debug(f"Decoding token {token[:20]}...")
     if is_token_blacklisted(token):
         logger.warning("This token has been blacklisted!")
         raise CredentialsException
 
-    payload = jwt.decode(
-        jwt=token,
-        key=env.jwt_secret_key,
-        algorithms=[env.jwt_algorithm],
-    )
+    try:
+        payload = jwt.decode(
+            jwt=token,
+            key=env.jwt_secret_key,
+            algorithms=[env.jwt_algorithm],
+        )
 
-    if not (sub := payload.get("sub")):
-        logger.warning("No sub key found.")
-        raise InvalidTokenError("No token subject found")
+        if not (sub := payload.get("sub")):
+            logger.warning("No sub key found.")
+            raise InvalidTokenError("No token subject found")
 
-    return TokenData(username=sub)
+        return TokenData(username=sub)
+    except ExpiredSignatureError:
+        logger.warning(f"Token has expired, refresh token is: {refresh_token}.")
+        raise TokenExpiredException
 
 
 DecodedToken = Annotated[TokenData, Depends(decode_token)]
 
-def get_user_session(token: RequestToken, db: DB, env: Env) -> TokenData:
+
+def get_user_session(
+    token: RequestToken, db: DB, env: Env, refresh_token: str = Cookie(None)
+) -> TokenData:
     try:
         return decode_token(token, env)
     except InvalidTokenError as e:
         # Token is either expired or invalid
-        # TODO: Refresh tokens would trigger another authentication here. 
+        # TODO: Refresh tokens would trigger another authentication here.
+        logger.warning(f"The refresh token value is: {refresh_token}")
         logger.warning(f"Invalid token: {e}")
         raise CredentialsException
 
-        
-UserSessionToken = Annotated[TokenData, Depends(get_user_session)]
 
+UserSessionToken = Annotated[TokenData, Depends(get_user_session)]
 
 
 async def get_current_user(token: DecodedToken, db: DB) -> UserView:
