@@ -4,15 +4,15 @@ import sys
 import uuid
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
-from fastapi import HTTPException, status, Depends, Cookie
+from fastapi import HTTPException, status, Depends, Cookie, Response
 from typing import Annotated, Set, Any
 from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
 from datetime import datetime, timezone
 
 from ..schemas.user import UserView
-from ..schemas.auth import TokenData
+from ..schemas.auth import TokenData, BearerToken
 from ..utils.db import DB
-from ..utils.encryption import verify_password
+from ..utils.encryption import verify_password, decode_access, decode_refresh, make_access_token, make_refresh_token
 from ..settings import Env, Settings
 from ..controllers.users import from_email
 
@@ -80,8 +80,9 @@ def put_session(key: str, value: Any) -> None:
     sessions()[key] = value
 
 
-def del_session(key: str) -> None:
-    del sessions()[key]
+def del_session(key: str, sessions: dict[str, Any] = sessions()) -> None:
+    if key in sessions:
+        del sessions[key]
 
 
 async def validate_credentials(
@@ -102,6 +103,17 @@ async def validate_credentials(
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
     return None
+
+
+def set_refresh_token(response: Response, refresh_token: str):
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/auth",
+    )
 
 
 def decode_token(
@@ -129,19 +141,11 @@ def decode_token(
         raise CredentialsException
 
     try:
-        payload = jwt.decode(
-            jwt=token,
-            key=env.jwt_secret_key,
-            algorithms=[env.jwt_algorithm],
-        )
+        payload = decode_access(token, env)
 
-        if not (sub := payload.get("sub")):
-            logger.warning("No sub key found.")
-            raise InvalidTokenError("No token subject found")
-
-        return TokenData(username=sub)
+        return TokenData(username=payload["sub"])
     except ExpiredSignatureError:
-        logger.warning(f"Token has expired, refresh token is: {refresh_token}.")
+        logger.warning("Access token has expired.")
         raise TokenExpiredException
 
 

@@ -3,10 +3,11 @@ import uuid
 
 from pwdlib import PasswordHash
 from datetime import datetime, timedelta, timezone
-from ..settings import Env
 from typing import Any, Dict, Tuple
 from secrets import token_hex
+from jwt.exceptions import InvalidTokenError
 
+from ..settings import Env
 
 password_hash = PasswordHash.recommended()
 
@@ -41,46 +42,57 @@ def make_access_token(
     sub: str, env: Env, extra_claims: Dict[str, Any] | None = None
 ) -> str:
     claims = {
+        "salt": token_hex(2),
         "sub": sub,
         "type": "access",
         "iat": int(now().timestamp()),
         "exp": int((now() + env.token_expire).timestamp()),
-        "salt": token_hex(2),
     }
     if extra_claims:
         claims.update(extra_claims)
     return jwt.encode(claims, env.jwt_secret_key, algorithm=env.jwt_algorithm)
 
 
-def make_refresh_token(sub: str, env: Env) -> Tuple[str, str]:
+def decode_access(token: str, env: Env) -> Dict[str, Any]:
+    claims = jwt.decode(
+        token, env.jwt_secret_key, algorithms=[env.jwt_algorithm]
+    )
+
+    if "sub" not in claims or "type" not in claims:
+        raise InvalidTokenError("Missing keys")
+        
+    if claims["type"] != "access":
+        raise InvalidTokenError("Wrong token type")
+
+    return claims
+
+
+def make_refresh_token(sub: str, env: Env) -> str:
     # include a jti for optional rotation / revocation
     session_id = str(uuid.uuid4())
     claims = {
+        "salt": token_hex(2),
         "sub": sub,
         "type": "refresh",
         "jti": session_id,
         "iat": int(now().timestamp()),
         "exp": int((now() + env.refresh_expire).timestamp()),
-        "salt": token_hex(2),
     }
 
     token = jwt.encode(claims, env.refresh_secret_key, algorithm=env.jwt_algorithm)
-    return (session_id, token)
+    return token
 
-
-def decode_access(token: str, env: Env) -> Dict[str, Any]:
-    claims = jwt.decode(
-        token, env.jwt_secret_key, algorithms=[env.jwt_algorithm]
-    )
-    if claims.get("type") != "access":
-        raise ValueError("Wrong token type")
-    return claims
 
 
 def decode_refresh(token: str, env: Env) -> Dict[str, Any]:
     claims = jwt.decode(
         token, env.refresh_secret_key, algorithms=[env.jwt_algorithm]
     )
+    
+    if "sub" not in claims or "type" not in claims:
+        raise InvalidTokenError("Missing keys in refresh token.")
+    
     if claims.get("type") != "refresh":
-        raise ValueError("Wrong token type")
+        raise InvalidTokenError("Wrong token type")
+
     return claims
