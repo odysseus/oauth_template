@@ -41,10 +41,6 @@ RequestToken = Annotated[str, Depends(oauth2_scheme)]
 MemCache: dict[str, Any] = dict[str, Any]()
 
 
-def now() -> datetime:
-    return datetime.now(timezone.utc)
-
-
 def blacklist() -> Set[str]:
     """Initializes MemCache token blacklist and adds type hints.
 
@@ -111,7 +107,7 @@ def remove_refresh_token(response: Response):
         samesite="strict",
         path="/auth",  # Only sent when accessing /auth endpoints
     )
-    
+
 
 def set_refresh_token(response: Response, refresh_token: str):
     remove_refresh_token(response)
@@ -158,22 +154,6 @@ def decode_token(
 
 
 DecodedToken = Annotated[TokenData, Depends(decode_token)]
-
-
-def get_user_session(
-    token: RequestToken, db: DB, env: Env, refresh_token: str = Cookie(None)
-) -> TokenData:
-    try:
-        return decode_token(token, env)
-    except InvalidTokenError as e:
-        # Token is either expired or invalid
-        # TODO: Refresh tokens would trigger another authentication here.
-        logger.warning(f"The refresh token value is: {refresh_token}")
-        logger.warning(f"Invalid token: {e}")
-        raise CredentialsException
-
-
-UserSessionToken = Annotated[TokenData, Depends(get_user_session)]
 
 
 async def get_current_user(token: DecodedToken, db: DB) -> UserView:

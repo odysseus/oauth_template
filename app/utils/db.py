@@ -19,9 +19,6 @@ class DBConfigSQLite:
     sessionmaker: Callable[[], Session] | None = None
     env: Settings | None = None
 
-    def __enter__(self):
-        pass
-
     def close(self):
         self.engine.dispose() if self.engine else None
         self.sessionmaker = None 

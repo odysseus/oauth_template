@@ -12,13 +12,6 @@ from datetime import timedelta
 class ConfigError(Exception):
     pass
 
-
-class LogLevel:
-    
-    @classmethod
-    def notset(cls):
-        return 10
-    
     
 
 # --- Bootloader: load files in ascending priority, then env vars win ---

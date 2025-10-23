@@ -63,9 +63,12 @@ async def logout(
         logger.debug("POST /logout: Access token exists, blacklisting.")
         blacklist_token(token)
     
+    # Always attempt to remove the refresh cookie on logout so the browser
+    # receives the deletion header regardless of whether the cookie was sent
+    # with the request.
+    logger.debug("POST /logout: Removing refresh cookie if present.")
+    remove_refresh_token(response)
     if refresh_token:
-        logger.debug("POST /logout: Refresh exists, removing.")
-        remove_refresh_token(response)
         del_session(refresh_token)
 
     return SuccessMsg(f"POST /logout: {bearer.username} Logged out successfully")
@@ -98,11 +101,6 @@ async def refresh(db: DB, env: Env, response: Response, refresh_token: str = Coo
     else:
         logger.debug("POST /refresh: No refresh token set.")
         raise CredentialsException
-
-
-@auth.get("/")
-async def home():
-    return SuccessMsg("Welcome!")
 
 
 @auth.get("/secret")
