@@ -3,7 +3,7 @@ import uuid
 
 from pwdlib import PasswordHash
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Tuple
+from typing import Any, Dict
 from secrets import token_hex
 from jwt.exceptions import InvalidTokenError
 

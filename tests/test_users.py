@@ -78,7 +78,7 @@ def test_delete_user(client: TestClient, default_user: dict, token_headers):
     assert gr.status_code == status.HTTP_404_NOT_FOUND
 
     # we should not be able to access restricted routes without token
-    r = client.get("/secret")
+    r = client.get("/auth/secret")
     assert r.status_code == status.HTTP_401_UNAUTHORIZED
 
 

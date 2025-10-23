@@ -69,7 +69,7 @@ def user_client(
 ) -> TestClient:
     client.post("/users/new", json=default_user)
     # create session by performing an OAuth2 login; keep using form fields
-    client.post("/login", data={"username": default_user["email"], "password": default_user["password"]})
+    client.post("/auth/login", data={"username": default_user["email"], "password": default_user["password"]})
 
     return client
 
@@ -82,7 +82,7 @@ def login_headers_for(client: TestClient, user: dict) -> dict:
         client.get('/secret', headers=headers)
     """
     # Login with form data (user should already exist)
-    r = client.post("/login", data={"username": user["email"], "password": user["password"]})
+    r = client.post("/auth/login", data={"username": user["email"], "password": user["password"]})
     if r.status_code != 200:
         return {}
     token = r.json().get("access_token")

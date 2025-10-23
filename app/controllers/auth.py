@@ -1,7 +1,5 @@
-import jwt
 import logging
 import sys
-import uuid
 
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from fastapi import HTTPException, status, Depends, Cookie, Response
@@ -10,9 +8,9 @@ from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
 from datetime import datetime, timezone
 
 from ..schemas.user import UserView
-from ..schemas.auth import TokenData, BearerToken
+from ..schemas.auth import TokenData
 from ..utils.db import DB
-from ..utils.encryption import verify_password, decode_access, decode_refresh, make_access_token, make_refresh_token
+from ..utils.encryption import verify_password, decode_access
 from ..settings import Env, Settings
 from ..controllers.users import from_email
 
@@ -22,7 +20,7 @@ logger.setLevel(Settings().log_level)
 stream_handler = logging.StreamHandler(stream=sys.stdout)
 logger.addHandler(stream_handler)
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", refreshUrl="auth/refresh")
 
 CredentialsException = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -38,7 +36,7 @@ TokenExpiredException = HTTPException(
 RequestToken = Annotated[str, Depends(oauth2_scheme)]
 
 
-# Simple in-memory token blacklist
+# Simple in-memory 'database' for token blacklist and sessions.
 # In production, use Redis/memcached for distributed environments
 MemCache: dict[str, Any] = dict[str, Any]()
 
@@ -60,29 +58,29 @@ def blacklist() -> Set[str]:
 
 def blacklist_token(token: str) -> None:
     """Add a token to the blacklist."""
-    logger.debug(f"Adding f{token[:20]}... to the blacklist")
     blacklist().add(token)
 
 
 def is_token_blacklisted(token: str) -> bool:
     """Check if a token is blacklisted."""
-    logger.debug(f"Checking blacklist for token {token[:20]}...")
     return token in blacklist()
 
 
-def sessions() -> dict[str, UserView]:
+def all_sessions() -> dict[str, UserView]:
     if "sessions" not in MemCache:
         MemCache["sessions"] = dict[str, UserView]()
     return MemCache["sessions"]
 
 
-def put_session(key: str, value: Any) -> None:
-    sessions()[key] = value
+def put_session(
+    token: str, value: Any, sessions: dict[str, Any] = all_sessions()
+) -> None:
+    sessions[token] = value
 
 
-def del_session(key: str, sessions: dict[str, Any] = sessions()) -> None:
-    if key in sessions:
-        del sessions[key]
+def del_session(token: str, sessions: dict[str, Any] = all_sessions()) -> None:
+    if token in sessions:
+        del sessions[token]
 
 
 async def validate_credentials(
@@ -98,21 +96,32 @@ async def validate_credentials(
     ### Returns:
         UserView | None: If user exists return the user, otherwise None.
     """
-    logger.debug(f"Validating credentials for {form_data.username}")
     user = db.scalar(from_email(form_data.username))
     if user and verify_password(form_data.password, user.hashed_password):
         return UserView.model_validate(user)
     return None
 
 
+def remove_refresh_token(response: Response):
+    logger.debug("Removing refresh_token cookie.")
+    response.delete_cookie(
+        "refresh_token",
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/auth",  # Only sent when accessing /auth endpoints
+    )
+    
+
 def set_refresh_token(response: Response, refresh_token: str):
+    remove_refresh_token(response)
     response.set_cookie(
         key="refresh_token",
         value=refresh_token,
         httponly=True,
         secure=True,
         samesite="strict",
-        path="/auth",
+        path="/auth",  # Only sent when accessing /auth endpoints
     )
 
 
@@ -135,7 +144,6 @@ def decode_token(
     ### Notes:
         - Does not need database access to verify token.
     """
-    logger.debug(f"Decoding token {token[:20]}...")
     if is_token_blacklisted(token):
         logger.warning("This token has been blacklisted!")
         raise CredentialsException
