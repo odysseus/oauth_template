@@ -1,4 +1,3 @@
-import pytest
 from sqlalchemy import select, text
 from sqlalchemy.sql import func
 from datetime import datetime
@@ -51,26 +50,28 @@ def test_transaction_rollback(client):
     with next(session_factory()) as db:
         try:
             # Start a transaction
-            if initial_count := db.scalar(select(func.count()).select_from(User)):
+            initial_count = db.scalar(select(func.count()).select_from(User))
+            assert initial_count is not None
 
-                # Create a user
-                test_user = User(
-                    email="rollback@example.com",
-                    username="rollback",
-                    hashed_password=hash_password("testpass123")
-                )
-                db.add(test_user)
-                
-                # Verify user appears in transaction
-                mid_count = db.scalar(select(func.count()).select_from(User))
-                assert mid_count == initial_count + 1
+            # Create a user
+            test_user = User(
+                email="rollback@example.com",
+                username="rollback",
+                hashed_password=hash_password("testpass123")
+            )
+            db.add(test_user)
+            db.flush()
+            
+            # Verify user appears in transaction
+            mid_count = db.scalar(select(func.count()).select_from(User))
+            assert mid_count == initial_count + 1
 
-                # Rollback the transaction
-                db.rollback()
+            # Rollback the transaction
+            db.rollback()
 
-                # Verify user was not committed
-                final_count = db.scalar(select(func.count()).select_from(User))
-                assert final_count == initial_count
+            # Verify user was not committed
+            final_count = db.scalar(select(func.count()).select_from(User))
+            assert final_count == initial_count
 
         finally:
             db.close()

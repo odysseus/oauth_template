@@ -2,7 +2,7 @@ import jwt
 import uuid
 
 from pwdlib import PasswordHash
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict
 from secrets import token_hex
 from jwt.exceptions import InvalidTokenError
@@ -19,19 +19,6 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return password_hash.verify(plain_password, hashed_password)
 
-
-def get_expiration(expires_delta: timedelta | None, env: Env) -> int:
-    """Return an integer UTC timestamp for the expiration time.
-
-    PyJWT accepts either a datetime or a numeric timestamp for the `exp` claim,
-    but using an int timestamp avoids timezone ambiguity. We use UTC explicitly.
-    """
-    now = datetime.now(timezone.utc)
-    if expires_delta:
-        exp_dt = now + expires_delta
-    else:
-        exp_dt = now + timedelta(minutes=env.jwt_expire_min)
-    return int(exp_dt.timestamp())
 
 
 def now() -> datetime:
